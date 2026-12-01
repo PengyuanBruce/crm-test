@@ -116,15 +116,17 @@
   }
 
   /* ---------------------------------------------------------------- 弹窗 */
+  // 第二个参数既支持裸回调 openModal(html, fn)，也支持 openModal(html, { onMount: fn })
   function openModal(html, opts) {
-    opts = opts || {};
+    var onMount = typeof opts === 'function' ? opts : (opts && opts.onMount);
+
     modalRoot.innerHTML = html;
     modalRoot.hidden = false;
     document.body.style.overflow = 'hidden';
     modalRoot.querySelectorAll('[data-close]').forEach(function (b) {
       b.addEventListener('click', closeModal);
     });
-    if (opts.onMount) opts.onMount(modalRoot);
+    if (onMount) onMount(modalRoot);
   }
 
   function closeModal() {
