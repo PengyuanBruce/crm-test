@@ -3,131 +3,103 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>客户登记 · 测试版</title>
+<title>客户管理 · CRM</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<div class="wrap">
+<div id="boot" class="boot">正在加载…</div>
 
-  <header class="head">
-    <div class="head-row">
-      <h1>客户登记</h1>
-      <button id="btn-logout" class="btn btn-ghost" type="button" hidden>退出登录</button>
+<!-- ==================== 登录 ==================== -->
+<section id="login-screen" class="login-screen" hidden>
+  <form id="login-form" class="login-card" autocomplete="on">
+    <div class="login-brand">
+      <span class="logo">CRM</span>
+      <div>
+        <h1>客户管理</h1>
+        <p>私海 · 公海 · 拜访 · 看板</p>
+      </div>
     </div>
-    <p class="sub">提交后直接写入 Supabase，支持按公司名 / 产品 / 跟进销售 / 地址搜索</p>
-  </header>
 
-  <div id="config-error" class="banner banner-error" hidden></div>
+    <label class="field">
+      <span>账号</span>
+      <input id="l-email" type="email" placeholder="you@company.com" autocomplete="username" required>
+    </label>
+    <label class="field">
+      <span>密码</span>
+      <input id="l-password" type="password" placeholder="••••••••" autocomplete="current-password" required>
+    </label>
 
-  <!-- 登录 -->
-  <section id="login-screen" class="card login-card" hidden>
-    <h2>登录</h2>
-    <form id="login-form" autocomplete="on" novalidate>
-      <label class="field" id="email-field">
-        <span>账号</span>
-        <input id="l-email" type="email" maxlength="120" placeholder="邮箱" autocomplete="username">
-      </label>
+    <div id="login-msg" class="msg"></div>
+    <button id="btn-login" class="btn btn-primary btn-block" type="submit">登录</button>
+    <p class="login-foot">账号由管理员创建；忘记密码请联系管理员重置</p>
+  </form>
+</section>
 
-      <label class="field">
-        <span>密码</span>
-        <input id="l-password" type="password" maxlength="120" placeholder="密码" autocomplete="current-password">
-      </label>
+<!-- ==================== 主体 ==================== -->
+<div id="app-screen" class="app" hidden>
 
-      <div class="actions">
-        <button type="submit" id="btn-login" class="btn btn-primary">登录</button>
-        <span id="login-msg" class="msg" role="status"></span>
-      </div>
-    </form>
-  </section>
+  <aside class="sidebar">
+    <div class="side-brand">
+      <span class="logo">CRM</span>
+      <span class="side-brand-text">客户管理</span>
+    </div>
 
-  <!-- 业务区（登录后才显示） -->
-  <div id="app-screen" hidden>
+    <nav id="nav" class="nav">
+      <button class="nav-item" data-view="dashboard" hidden>
+        <span class="nav-ico">▤</span><span>数据看板</span>
+      </button>
+      <button class="nav-item" data-view="mine">
+        <span class="nav-ico">◆</span><span>我的私海</span>
+        <em id="nav-mine-count" class="nav-badge"></em>
+      </button>
+      <button class="nav-item" data-view="pool">
+        <span class="nav-ico">◎</span><span>公海</span>
+      </button>
+      <button class="nav-item" data-view="all" hidden>
+        <span class="nav-ico">☰</span><span>全部客户</span>
+      </button>
+      <button class="nav-item" data-view="recycle" hidden>
+        <span class="nav-ico">⌫</span><span>回收站</span>
+      </button>
+      <button class="nav-item" data-view="team" hidden>
+        <span class="nav-ico">☷</span><span>团队账号</span>
+      </button>
+    </nav>
 
-    <section class="card">
-      <h2>新增客户</h2>
-      <form id="customer-form" autocomplete="off" novalidate>
-        <div class="grid">
-          <label class="field">
-            <span>公司名 <b class="req">*</b></span>
-            <input id="f-company" name="company_name" maxlength="120" required placeholder="例如 Nordic Home AB">
-          </label>
-
-          <label class="field">
-            <span>产品</span>
-            <input id="f-product" name="product" maxlength="200" placeholder="例如 蓝牙耳机 / 户外家具">
-          </label>
-
-          <label class="field">
-            <span>KP</span>
-            <input id="f-kp" name="kp" maxlength="80" placeholder="联系人姓名 / 职位">
-          </label>
-
-          <label class="field">
-            <span>官网</span>
-            <input id="f-website" name="website" maxlength="200" placeholder="example.com">
-          </label>
-
-          <label class="field">
-            <span>跟进销售</span>
-            <input id="f-sales" name="sales_owner" maxlength="80" placeholder="负责这个客户的销售">
-          </label>
-
-          <label class="field field-wide">
-            <span>地址</span>
-            <input id="f-address" name="address" maxlength="300" placeholder="城市 / 国家 / 详细地址">
-          </label>
-
-          <label class="field field-wide">
-            <span>情况备注</span>
-            <textarea id="f-note" name="note" maxlength="2000" rows="2"
-                      placeholder="进展、卡点、下一步动作…（保存后可在下方列表里继续修改）"></textarea>
-          </label>
+    <div class="side-foot">
+      <div class="quota-box">
+        <div class="quota-top">
+          <span>私海库容</span>
+          <b id="quota-text">—</b>
         </div>
-
-        <div class="actions">
-          <button type="submit" id="btn-submit" class="btn btn-primary">提交保存</button>
-          <button type="reset" id="btn-reset" class="btn">清空</button>
-          <span id="form-msg" class="msg" role="status"></span>
-        </div>
-      </form>
-    </section>
-
-    <section class="card">
-      <div class="list-head">
-        <h2>已存客户</h2>
-        <span id="count" class="count"></span>
+        <div class="quota-bar"><i id="quota-fill"></i></div>
       </div>
-
-      <div class="searchbar">
-        <select id="search-field" aria-label="搜索字段">
-          <option value="all">全部字段</option>
-          <option value="company_name">公司名</option>
-          <option value="product">产品</option>
-          <option value="sales_owner">跟进销售</option>
-          <option value="address">地址</option>
-        </select>
-        <input id="search-input" type="search" placeholder="输入关键词，边打边搜…" autocomplete="off">
-        <button id="btn-refresh" class="btn" type="button" title="重新加载">刷新</button>
+      <div class="me">
+        <div class="me-name" id="me-name">—</div>
+        <div class="me-role" id="me-role">—</div>
       </div>
+      <button id="btn-logout" class="btn btn-ghost btn-block">退出登录</button>
+    </div>
+  </aside>
 
-      <div id="status" class="msg" role="status"></div>
-      <div id="list" class="list"></div>
-
-      <div class="pager">
-        <button id="btn-prev" class="btn" type="button">上一页</button>
-        <span id="page-info" class="page-info"></span>
-        <button id="btn-next" class="btn" type="button">下一页</button>
+  <main class="main">
+    <header class="topbar">
+      <div class="topbar-title">
+        <h2 id="page-title">我的私海</h2>
+        <p id="page-sub" class="page-sub"></p>
       </div>
-    </section>
+      <div class="topbar-actions" id="topbar-actions"></div>
+    </header>
 
-  </div>
-
-  <p class="foot">数据仅登录后可见。测试用途，请勿存放真实客户敏感信息。</p>
-
+    <div id="view" class="view"></div>
+  </main>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<div id="modal-root" class="modal-root" hidden></div>
+<div id="toast-root" class="toast-root"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
 <script src="app.js"></script>
 </body>
