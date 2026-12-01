@@ -133,6 +133,27 @@
     document.body.style.overflow = '';
   }
 
+  /* 弹窗表单统一接线：
+     1) form 上写 onsubmit="return false"，从根上挡住浏览器原生提交（页面刷新）
+     2) 提交按钮用 type="button"，点击与回车都走同一个 handler       */
+  function wireForm(root, formId, btnId, handler) {
+    var form = root.querySelector('#' + formId);
+    var btn = root.querySelector('#' + btnId);
+    if (form) {
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        handler();
+      });
+    }
+    if (btn) {
+      btn.addEventListener('click', function (e) {
+        e.preventDefault();
+        handler();
+      });
+    }
+  }
+
   modalRoot.addEventListener('click', function (e) {
     if (e.target === modalRoot) closeModal();
   });
@@ -1175,7 +1196,7 @@
         '<h3>' + (isEdit ? '编辑客户' : '新增客户') + '</h3>' +
         '<button class="modal-close" data-close>✕</button>' +
       '</div>' +
-      '<form id="cust-form" novalidate>' +
+      '<form id="cust-form" novalidate onsubmit="return false">' +
         '<div class="modal-body">' +
           '<div class="form-grid">' +
             '<label class="field field-wide"><span>公司名 <b class="req">*</b></span>' +
@@ -1241,8 +1262,7 @@
         }
       });
 
-      form.addEventListener('submit', async function (e) {
-        e.preventDefault();
+      wireForm(root, 'cust-form', 'btn-save', async function () {
         var v = readForm();
         if (!v.p_company) {
           msg.className = 'msg err';
@@ -1327,7 +1347,7 @@
     var html =
       '<div class="modal"><div class="modal-head"><h3>记录拜访</h3>' +
         '<button class="modal-close" data-close>✕</button></div>' +
-      '<form id="visit-form">' +
+      '<form id="visit-form" onsubmit="return false">' +
         '<div class="modal-body">' +
           '<div class="field"><span>拜访方式</span>' +
             '<div class="radio-row">' +
@@ -1343,18 +1363,14 @@
         '<div class="modal-foot">' +
           '<span class="spacer"></span>' +
           '<button type="button" class="btn" data-close>取消</button>' +
-          '<button type="submit" class="btn btn-primary" id="v-save">保存记录</button>' +
+          '<button type="button" class="btn btn-primary" id="v-save">保存记录</button>' +
         '</div>' +
       '</form></div>';
 
     openModal(html, function (root) {
-      var closer = root.querySelector('[data-close]');
-      if (closer) closer.addEventListener('click', closeModal);
-
       root.querySelector('#v-content').focus();
 
-      root.querySelector('#visit-form').addEventListener('submit', async function (e) {
-        e.preventDefault();
+      wireForm(root, 'visit-form', 'v-save', async function () {
         var type = root.querySelector('input[name="vt"]:checked').value;
         var when = root.querySelector('#v-time').value;
         var content = String(root.querySelector('#v-content').value || '').trim();
@@ -1539,7 +1555,7 @@
     var html =
       '<div class="modal"><div class="modal-head"><h3>新建账号</h3>' +
         '<button class="modal-close" data-close>✕</button></div>' +
-      '<form id="user-form">' +
+      '<form id="user-form" onsubmit="return false">' +
         '<div class="modal-body"><div class="form-grid">' +
           '<label class="field field-wide"><span>登录邮箱 <b class="req">*</b></span>' +
             '<input id="u-email" type="email" placeholder="sales01@company.com"></label>' +
@@ -1553,16 +1569,13 @@
         '<div class="msg" id="u-msg" style="margin-top:10px"></div></div>' +
         '<div class="modal-foot"><span class="spacer"></span>' +
           '<button type="button" class="btn" data-close>取消</button>' +
-          '<button type="submit" class="btn btn-primary" id="u-ok">创建</button></div>' +
+          '<button type="button" class="btn btn-primary" id="u-ok">创建</button></div>' +
       '</form></div>';
 
     openModal(html, function (root) {
-      var closer = root.querySelector('[data-close]');
-      if (closer) closer.addEventListener('click', closeModal);
       root.querySelector('#u-email').focus();
 
-      root.querySelector('#user-form').addEventListener('submit', async function (e) {
-        e.preventDefault();
+      wireForm(root, 'user-form', 'u-ok', async function () {
         var msg = root.querySelector('#u-msg');
         var btn = root.querySelector('#u-ok');
         var email = String(root.querySelector('#u-email').value || '').trim();
@@ -1599,7 +1612,7 @@
     var html =
       '<div class="modal"><div class="modal-head"><h3>编辑账号</h3>' +
         '<button class="modal-close" data-close>✕</button></div>' +
-      '<form id="ue-form">' +
+      '<form id="ue-form" onsubmit="return false">' +
         '<div class="modal-body"><div class="form-grid">' +
           '<label class="field field-wide"><span>姓名</span><input id="ue-name" maxlength="40" value="' + esc(u.display_name || '') + '"></label>' +
           '<label class="field"><span>角色</span><select id="ue-role">' +
@@ -1613,15 +1626,11 @@
         '<div class="msg" id="ue-msg" style="margin-top:10px"></div></div>' +
         '<div class="modal-foot"><span class="spacer"></span>' +
           '<button type="button" class="btn" data-close>取消</button>' +
-          '<button type="submit" class="btn btn-primary" id="ue-ok">保存</button></div>' +
+          '<button type="button" class="btn btn-primary" id="ue-ok">保存</button></div>' +
       '</form></div>';
 
     openModal(html, function (root) {
-      var closer = root.querySelector('[data-close]');
-      if (closer) closer.addEventListener('click', closeModal);
-
-      root.querySelector('#ue-form').addEventListener('submit', async function (e) {
-        e.preventDefault();
+      wireForm(root, 'ue-form', 'ue-ok', async function () {
         var msg = root.querySelector('#ue-msg');
         var btn = root.querySelector('#ue-ok');
         btn.disabled = true;

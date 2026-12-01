@@ -2,12 +2,14 @@
 //  admin-users · 管理员专用账号管理云函数
 //  职责：新建 / 删除 / 重置密码 —— 这三件事必须用 service_role，
 //        绝不能放在浏览器里，所以收进 Edge Function。
-//  鉴权：先验证调用者 JWT，再查 profiles.role 是否 admin。
+//
+//  鉴权：先验证调用者 JWT，再确认 profiles.role = 'admin'。
+//        判定方式与应用内 RLS 保持一致（用调用者身份读 profiles），
+//        失败时同时尝试 service_role 兜底，并把失败原因放进 detail 便于排查。
 //
 //  部署：Supabase Dashboard → Edge Functions → Deploy a new function
-//        名称填 admin-users → 把本文件全文粘进去 → 关闭 "Verify JWT"
-//        （函数内部已自行校验，关闭后 CORS 预检才不会 401）→ Deploy
-//  SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY 由平台自动注入，无需手动配置
+//        名称填 admin-users → 粘贴本文件 → Deploy
+//        Settings 里把 "Verify JWT with legacy secret" 关掉（函数内部自己校验）
 // ============================================================================
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
@@ -32,31 +34,75 @@ Deno.serve(async (req: Request) => {
 
   try {
     const url = Deno.env.get('SUPABASE_URL')!;
-    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-    const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
+    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+    const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
+
+    if (!serviceKey) {
+      return json({ error: '云函数缺少 SUPABASE_SERVICE_ROLE_KEY，无法创建账号' }, 500);
+    }
+
+    const admin = createClient(url, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
 
     // ---- 1. 校验调用者 ----
     const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '').trim();
     if (!token) return json({ error: '未登录' }, 401);
 
     const { data: userData, error: userErr } = await admin.auth.getUser(token);
-    if (userErr || !userData?.user) return json({ error: '登录状态已失效，请重新登录' }, 401);
-
+    if (userErr || !userData?.user) {
+      return json({ error: '登录状态已失效，请重新登录' }, 401);
+    }
     const caller = userData.user;
-    const { data: prof } = await admin
-      .from('profiles')
-      .select('role, active')
-      .eq('id', caller.id)
-      .maybeSingle();
 
-    if (!prof || prof.role !== 'admin' || !prof.active) {
-      return json({ error: '仅管理员可执行账号管理' }, 403);
+    // ---- 2. 判定管理员：先用调用者身份读（与应用内 is_admin 同口径），再用 service_role 兜底 ----
+    const notes: string[] = [];
+    let isAdmin = false;
+
+    if (anonKey) {
+      const asUser = createClient(url, anonKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+        global: { headers: { Authorization: `Bearer ${token}` } },
+      });
+      const r = await asUser
+        .from('profiles')
+        .select('role, active')
+        .eq('id', caller.id)
+        .maybeSingle();
+
+      if (r.error) notes.push('user-read: ' + r.error.message);
+      else if (!r.data) notes.push('user-read: 查不到档案');
+      else {
+        notes.push(`user-read: role=${r.data.role}, active=${r.data.active}`);
+        isAdmin = r.data.role === 'admin' && r.data.active === true;
+      }
+    } else {
+      notes.push('缺少 SUPABASE_ANON_KEY');
+    }
+
+    if (!isAdmin) {
+      const r2 = await admin
+        .from('profiles')
+        .select('role, active')
+        .eq('id', caller.id)
+        .maybeSingle();
+
+      if (r2.error) notes.push('svc-read: ' + r2.error.message);
+      else if (!r2.data) notes.push('svc-read: 查不到档案');
+      else {
+        notes.push(`svc-read: role=${r2.data.role}, active=${r2.data.active}`);
+        isAdmin = r2.data.role === 'admin' && r2.data.active === true;
+      }
+    }
+
+    if (!isAdmin) {
+      return json({ error: '当前账号没有管理员权限', detail: notes.join(' | '), uid: caller.id }, 403);
     }
 
     const body = await req.json().catch(() => ({} as Record<string, unknown>));
     const action = String((body as any).action || '');
 
-    // ---- 2. 新建账号 ----
+    // ---- 3. 新建账号 ----
     if (action === 'create') {
       const email = String((body as any).email || '').trim().toLowerCase();
       const password = String((body as any).password || '');
@@ -73,18 +119,24 @@ Deno.serve(async (req: Request) => {
         email_confirm: true,
         user_metadata: { display_name: name, role },
       });
-      if (error) return json({ error: error.message }, 400);
+      if (error) {
+        let msg = error.message || '创建失败';
+        if (/already been registered|already registered|duplicate/i.test(msg)) {
+          msg = '这个邮箱已经注册过了，换一个邮箱或直接在列表里编辑已有账号';
+        }
+        return json({ error: msg }, 400);
+      }
 
       // 触发器已建好档案，这里补 quota / role / 名称
       const patch: Record<string, unknown> = { quota };
       if (name) patch.display_name = name;
       if (role === 'admin') patch.role = 'admin';
-      await admin.from('profiles').update(patch).eq('id', created.user!.id);
+      const { error: patchErr } = await admin.from('profiles').update(patch).eq('id', created.user!.id);
 
-      return json({ ok: true, id: created.user!.id });
+      return json({ ok: true, id: created.user!.id, warn: patchErr ? patchErr.message : null });
     }
 
-    // ---- 3. 删除账号 ----
+    // ---- 4. 删除账号 ----
     if (action === 'delete') {
       const uid = String((body as any).user_id || '');
       if (!uid) return json({ error: '缺少 user_id' }, 400);
@@ -142,7 +194,7 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true, released: released?.length || 0 });
     }
 
-    // ---- 4. 重置密码 ----
+    // ---- 5. 重置密码 ----
     if (action === 'reset') {
       const uid = String((body as any).user_id || '');
       const password = String((body as any).password || '');
