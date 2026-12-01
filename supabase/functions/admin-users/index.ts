@@ -142,11 +142,19 @@ Deno.serve(async (req: Request) => {
       if (!uid) return json({ error: '缺少 user_id' }, 400);
       if (uid === caller.id) return json({ error: '不能删除当前登录的账号' }, 400);
 
-      const { data: target } = await admin
+      const { data: target, error: targetErr } = await admin
         .from('profiles')
         .select('role, display_name')
         .eq('id', uid)
         .maybeSingle();
+
+      // 不要把「读不到」一律当成「不存在」：权限问题要如实暴露出来
+      if (targetErr) {
+        return json({
+          error: '读取账号档案失败：' + targetErr.message,
+          hint: '通常是 service_role 缺少 public.profiles 的表级授权，执行 schema.sql 末尾的授权段',
+        }, 500);
+      }
       if (!target) return json({ error: '账号不存在' }, 404);
 
       if (target.role === 'admin') {

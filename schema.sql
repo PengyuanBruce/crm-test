@@ -434,6 +434,18 @@ grant select on public.public_pool    to authenticated;
 
 grant usage, select on sequence public.customer_logs_id_seq to authenticated;
 
+-- service_role 是 Edge Function 用的角色：它不走 RLS，但仍需要表级授权，
+-- 而且 profiles 上只有 authenticated 的读策略，需要单独补一条
+grant usage on schema public to service_role;
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
+alter default privileges in schema public grant all on tables to service_role;
+alter default privileges in schema public grant all on sequences to service_role;
+
+drop policy if exists profiles_service on public.profiles;
+create policy profiles_service on public.profiles
+  for all to service_role using (true) with check (true);
+
 -- ============================================================================
 --  业务 RPC：所有写操作只走这里
 -- ============================================================================
