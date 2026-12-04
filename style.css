@@ -740,3 +740,53 @@ input:disabled, textarea:disabled, select:disabled { background: #f8f9fb; color:
 @media (max-width: 720px) {
   .imp-map { grid-template-columns: 1fr; }
 }
+
+/* ---------- 登录页测试账号 ---------- */
+.login-demo {
+  margin-top: 14px;
+  padding: 11px 13px;
+  border: 1px dashed var(--line);
+  border-radius: var(--r-sm);
+  background: #f8fafc;
+  font-size: 12.5px;
+}
+.login-demo-title {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 7px;
+  letter-spacing: .02em;
+}
+.login-demo-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+}
+.login-demo-row > span {
+  color: var(--muted);
+  width: 30px;
+  flex: none;
+}
+.login-demo-row > code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid var(--line-2);
+  border-radius: 5px;
+  padding: 2px 7px;
+  user-select: all;
+}
+.login-demo-btn {
+  margin-top: 9px;
+  width: 100%;
+  padding: 6px 10px;
+  font-size: 12.5px;
+  color: var(--brand);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  transition: background .15s, border-color .15s;
+}
+.login-demo-btn:hover { background: var(--brand-soft); border-color: var(--brand-2); }
