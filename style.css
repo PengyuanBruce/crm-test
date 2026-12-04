@@ -697,3 +697,46 @@ input:disabled, textarea:disabled, select:disabled { background: #f8f9fb; color:
   .hide-sm { display: none; }
   .searchbar { max-width: none; }
 }
+
+/* ---------- 批量导入 ---------- */
+.drop {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 6px; padding: 26px 18px; text-align: center; cursor: pointer;
+  border: 1.5px dashed var(--line); border-radius: 12px; background: #fafbfc;
+  transition: border-color .15s, background .15s;
+}
+.drop:hover { border-color: var(--brand-2); background: var(--brand-soft); }
+.drop b { font-size: 14px; color: var(--ink); font-weight: 600; }
+.drop span { font-size: 12.5px; color: var(--muted); }
+
+.imp-hint { margin: 12px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.65; }
+
+.imp-map { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin-top: 14px; }
+.imp-map-item { display: flex; flex-direction: column; gap: 5px; }
+.imp-map-item > span { font-size: 12.5px; color: var(--muted); }
+.imp-map-item select { width: 100%; }
+
+.imp-preview-title { margin: 16px 0 8px; font-size: 12.5px; color: var(--muted); }
+.imp-preview-wrap { overflow-x: auto; border: 1px solid var(--line-2); border-radius: 10px; }
+.imp-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.imp-table th, .imp-table td {
+  padding: 7px 10px; text-align: left; white-space: nowrap;
+  border-bottom: 1px solid var(--line-2);
+}
+.imp-table th { background: #f7f8fa; color: var(--muted); font-weight: 500; }
+.imp-table tbody tr:last-child td { border-bottom: 0; }
+
+.imp-bar-wrap { margin-top: 16px; }
+.imp-bar { height: 6px; background: #eef0f3; border-radius: 99px; overflow: hidden; }
+.imp-bar > i { display: block; height: 100%; width: 0; background: var(--brand-2); transition: width .2s; }
+
+.imp-fail {
+  margin-top: 14px; padding: 10px 12px; font-size: 12.5px;
+  color: var(--err); background: var(--err-soft);
+  border: 1px solid #f5c2c2; border-radius: 10px;
+}
+.imp-fail ul { margin: 6px 0 0; padding-left: 18px; }
+
+@media (max-width: 720px) {
+  .imp-map { grid-template-columns: 1fr; }
+}
