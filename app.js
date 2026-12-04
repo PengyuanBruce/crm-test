@@ -295,6 +295,18 @@
   }
 
   /* ---------------------------------------------------------------- 账号 */
+  // 测试账号一键填入：值从页面上读，避免在 JS 里再存一份
+  var fillDemoBtn = $('btn-fill-demo');
+  if (fillDemoBtn) {
+    fillDemoBtn.addEventListener('click', function () {
+      var e = $('demo-email');
+      var p = $('demo-pwd');
+      if (e) $('l-email').value = e.textContent.trim();
+      if (p) $('l-password').value = p.textContent.trim();
+      $('l-password').focus();
+    });
+  }
+
   $('login-form').addEventListener('submit', async function (e) {
     e.preventDefault();
     var email = String($('l-email').value || '').trim();
