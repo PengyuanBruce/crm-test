@@ -274,7 +274,10 @@
     var box = $('topbar-actions');
     box.innerHTML = '';
     if (currentView === 'mine' || currentView === 'pool' || currentView === 'all') {
-      box.innerHTML = '<button class="btn btn-primary" id="tb-add">+ 新增客户</button>';
+      box.innerHTML =
+        '<button class="btn" id="tb-import">批量导入</button>' +
+        '<button class="btn btn-primary" id="tb-add">+ 新增客户</button>';
+      $('tb-import').addEventListener('click', function () { bulkImport(); });
       $('tb-add').addEventListener('click', function () { customerForm({ mode: 'create' }); });
     } else if (currentView === 'team') {
       box.innerHTML = '<button class="btn btn-primary" id="tb-newuser">+ 新建账号</button>';
@@ -1315,6 +1318,288 @@
           p_note: g('m-note') || null
         };
       }
+    });
+  }
+
+  /* ---------------------------------------------------------- 批量导入 */
+  var IMP_FIELDS = [
+    { key: 'p_company', label: '公司名 *', words: ['公司', '客户名称', 'company', 'customer'] },
+    { key: 'p_country', label: '国家 / 地区', words: ['国家', '地区', 'country', 'region'] },
+    { key: 'p_product', label: '产品', words: ['产品', '采购', 'product', 'item'] },
+    { key: 'p_kp',      label: '联系人 KP', words: ['联系人', 'kp', 'contact', 'attn', '姓名', 'name'] },
+    { key: 'p_phone',   label: '电话', words: ['电话', '手机', 'phone', 'mobile', 'tel'] },
+    { key: 'p_email',   label: '邮箱', words: ['邮箱', 'email', 'mail'] },
+    { key: 'p_website', label: '官网', words: ['官网', '网站', 'website', 'url', 'site'] },
+    { key: 'p_address', label: '地址', words: ['地址', '省市', 'address', 'city'] },
+    { key: 'p_note',    label: '备注', words: ['备注', '说明', 'note', 'remark'] }
+  ];
+
+  function normHead(s) {
+    return String(s == null ? '' : s).toLowerCase().replace(/[\s_\-:：()（）\/\\.,，、]+/g, '');
+  }
+
+  function loadXLSX() {
+    if (window.XLSX) return Promise.resolve(window.XLSX);
+    if (window.__xlsxLoading) return window.__xlsxLoading;
+    var cdns = [
+      'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
+      'https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js'
+    ];
+    window.__xlsxLoading = new Promise(function (resolve, reject) {
+      var i = 0;
+      (function next() {
+        if (i >= cdns.length) {
+          window.__xlsxLoading = null;
+          reject(new Error('解析库加载失败，检查网络后重试'));
+          return;
+        }
+        var s = document.createElement('script');
+        s.src = cdns[i++];
+        s.onload = function () { resolve(window.XLSX); };
+        s.onerror = function () { s.remove(); next(); };
+        document.head.appendChild(s);
+      })();
+    });
+    return window.__xlsxLoading;
+  }
+
+  function bulkImport() {
+    var html =
+      '<div class="modal modal-wide"><div class="modal-head">' +
+        '<h3>批量导入客户</h3>' +
+        '<button class="modal-close" data-close>✕</button>' +
+      '</div>' +
+      '<div class="modal-body">' +
+        '<label class="drop" id="imp-drop">' +
+          '<input type="file" id="imp-file" accept=".xlsx,.xls,.csv" hidden>' +
+          '<b id="imp-drop-title">点击选择 Excel / CSV 文件</b>' +
+          '<span>支持 .xlsx / .xls / .csv，第一行须为表头；导入后进入「我的私海」</span>' +
+        '</label>' +
+        '<p class="imp-hint">表头可以用中文或英文，系统自动对应；对不上就手动选。公司名必填，没有公司名的行会被跳过。</p>' +
+        '<div id="imp-map" class="imp-map"></div>' +
+        '<div id="imp-preview"></div>' +
+        '<div id="imp-bar-wrap" class="imp-bar-wrap" hidden><div class="imp-bar"><i id="imp-bar"></i></div></div>' +
+      '</div>' +
+      '<div class="modal-foot">' +
+        '<span class="msg" id="imp-msg"></span>' +
+        '<span class="spacer"></span>' +
+        '<button type="button" class="btn" data-close>关闭</button>' +
+        '<button type="button" class="btn btn-primary" id="imp-run" disabled>开始导入</button>' +
+      '</div></div>';
+
+    openModal(html, function (root) {
+      var fileInput = root.querySelector('#imp-file');
+      var drop = root.querySelector('#imp-drop');
+      var mapBox = root.querySelector('#imp-map');
+      var previewBox = root.querySelector('#imp-preview');
+      var msg = root.querySelector('#imp-msg');
+      var runBtn = root.querySelector('#imp-run');
+      var barWrap = root.querySelector('#imp-bar-wrap');
+      var bar = root.querySelector('#imp-bar');
+      var title = root.querySelector('#imp-drop-title');
+
+      var data = { headers: [], rows: [], map: {} };
+      var busy = false;
+
+      // label 本身会把点击转给 input，这里不再额外 click()，避免弹两次选择框
+      fileInput.addEventListener('change', function () {
+        var f = fileInput.files && fileInput.files[0];
+        if (busy) return;
+        if (f) readFile(f);
+      });
+
+      async function readFile(file) {
+        msg.className = 'msg';
+        msg.textContent = '解析中…';
+        try {
+          var XLSX = await loadXLSX();
+          var buf = await file.arrayBuffer();
+          var wb = XLSX.read(buf, { type: 'array' });
+          var sheet = wb.Sheets[wb.SheetNames[0]];
+          var aoa = XLSX.utils.sheet_to_json(sheet, { header: 1, blankrows: false, defval: '' });
+
+          if (!aoa.length) throw new Error('这个文件是空的');
+
+          var headers = (aoa[0] || []).map(function (h) { return String(h == null ? '' : h).trim(); });
+          var rows = aoa.slice(1).filter(function (r) {
+            return r.some(function (c) { return String(c == null ? '' : c).trim() !== ''; });
+          });
+
+          if (!rows.length) throw new Error('除表头外没有数据行');
+
+          data.headers = headers;
+          data.rows = rows;
+          data.map = autoMap(headers);
+
+          title.textContent = file.name + ' · ' + rows.length + ' 行';
+          renderMap();
+          renderPreview();
+          msg.textContent = '';
+          runBtn.disabled = !data.map.p_company;
+          if (!data.map.p_company) {
+            msg.className = 'msg err';
+            msg.textContent = '没识别出「公司名」列，请手动指定';
+          }
+        } catch (err) {
+          msg.className = 'msg err';
+          msg.textContent = '读取失败：' + errMsg(err);
+        } finally {
+          fileInput.value = '';   // 允许重复选择同一个文件
+        }
+      }
+
+      function autoMap(headers) {
+        var used = {};
+        var map = {};
+        var idx = headers.map(normHead);
+
+        IMP_FIELDS.forEach(function (f) {
+          for (var w = 0; w < f.words.length; w++) {
+            for (var i = 0; i < idx.length; i++) {
+              if (used[i] || !idx[i]) continue;
+              if (idx[i].indexOf(normHead(f.words[w])) !== -1) {
+                map[f.key] = i;
+                used[i] = true;
+                return;
+              }
+            }
+          }
+        });
+        return map;
+      }
+
+      function renderMap() {
+        var rows = IMP_FIELDS.map(function (f) {
+          var opts = '<option value="">— 不导入 —</option>' + data.headers.map(function (h, i) {
+            var label = h || ('第 ' + (i + 1) + ' 列');
+            return '<option value="' + i + '"' + (data.map[f.key] === i ? ' selected' : '') + '>' + esc(label) + '</option>';
+          }).join('');
+          return '<label class="imp-map-item"><span>' + f.label + '</span>' +
+            '<select data-key="' + f.key + '">' + opts + '</select></label>';
+        }).join('');
+
+        mapBox.innerHTML = rows;
+
+        mapBox.querySelectorAll('select').forEach(function (sel) {
+          sel.addEventListener('change', function () {
+            var k = sel.dataset.key;
+            var v = sel.value;
+            if (v === '') delete data.map[k];
+            else {
+              // 同一列不能给两个字段
+              Object.keys(data.map).forEach(function (other) {
+                if (other !== k && data.map[other] === Number(v)) delete data.map[other];
+              });
+              data.map[k] = Number(v);
+            }
+            renderMap();
+            renderPreview();
+            runBtn.disabled = !data.map.p_company || busy;
+            msg.className = 'msg';
+            msg.textContent = data.map.p_company ? '' : '公司名列必须指定';
+          });
+        });
+      }
+
+      function renderPreview() {
+        if (!data.rows.length) { previewBox.innerHTML = ''; return; }
+
+        var cols = IMP_FIELDS.filter(function (f) { return data.map[f.key] !== undefined; });
+        var head = '<tr>' + cols.map(function (f) {
+          return '<th>' + esc(f.label.replace(' *', '')) + '</th>';
+        }).join('') + '</tr>';
+
+        var body = data.rows.slice(0, 4).map(function (r) {
+          return '<tr>' + cols.map(function (f) {
+            var v = r[data.map[f.key]];
+            return '<td>' + esc(String(v == null ? '' : v).slice(0, 40)) + '</td>';
+          }).join('') + '</tr>';
+        }).join('');
+
+        previewBox.innerHTML =
+          '<div class="imp-preview-title">预览（前 ' + Math.min(4, data.rows.length) + ' 行 / 共 ' + data.rows.length + ' 行）</div>' +
+          '<div class="imp-preview-wrap"><table class="imp-table"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>';
+      }
+
+      runBtn.addEventListener('click', async function () {
+        if (busy) return;
+        var total = data.rows.length;
+        if (!total) return;
+        if (total > 1000 && !confirm('共 ' + total + ' 行，导入会比较久（每条约 0.3 秒）。继续？')) return;
+
+        busy = true;
+        runBtn.disabled = true;
+        fileInput.disabled = true;
+        barWrap.hidden = false;
+        bar.style.width = '0%';
+        msg.className = 'msg';
+
+        var ok = 0, dup = 0, bad = 0, fail = 0;
+        var failSamples = [];
+        var stopped = '';
+
+        for (var i = 0; i < total; i++) {
+          var r = data.rows[i];
+          // 参数全部带上（空值为 null），与新增客户表单保持一致，避免函数签名不匹配
+          var rec = { p_force: false };
+          IMP_FIELDS.forEach(function (f) { rec[f.key] = null; });
+          IMP_FIELDS.forEach(function (f) {
+            var ci = data.map[f.key];
+            if (ci === undefined) return;
+            var v = String(r[ci] == null ? '' : r[ci]).trim();
+            if (v) rec[f.key] = v.slice(0, f.key === 'p_note' ? 2000 : 300);
+          });
+
+          if (!rec.p_company) { bad++; }
+          else {
+            try {
+              var res = await db.rpc('create_customer', rec);
+              if (res.error) {
+                var m = errMsg(res.error);
+                if (/重复|冲突|duplicate/i.test(m)) dup++;
+                else if (/库容|上限|quota|limit/i.test(m)) { stopped = '私海库容已满，剩下的没有导入'; break; }
+                else {
+                  fail++;
+                  if (failSamples.length < 3) failSamples.push((rec.p_company || '第' + (i + 2) + '行') + '：' + friendly(res.error));
+                }
+              } else ok++;
+            } catch (err) {
+              fail++;
+              if (failSamples.length < 3) failSamples.push((rec.p_company || '第' + (i + 2) + '行') + '：' + errMsg(err));
+            }
+          }
+
+          var pct = Math.round(((i + 1) / total) * 100);
+          bar.style.width = pct + '%';
+          msg.textContent = '导入中 ' + (i + 1) + ' / ' + total + ' · 成功 ' + ok;
+
+          if ((i + 1) % 20 === 0) await new Promise(function (z) { setTimeout(z, 0); });
+        }
+
+        busy = false;
+        fileInput.disabled = false;
+        runBtn.disabled = false;
+
+        var summary = '成功 ' + ok + ' 条';
+        if (dup) summary += '，重复跳过 ' + dup + ' 条';
+        if (bad) summary += '，缺公司名跳过 ' + bad + ' 条';
+        if (fail) summary += '，失败 ' + fail + ' 条';
+
+        msg.className = (fail || bad) ? 'msg err' : 'msg';
+        msg.textContent = summary + (stopped ? '；' + stopped : '');
+
+        if (failSamples.length) {
+          previewBox.innerHTML = '<div class="imp-fail"><b>失败示例</b><ul>' +
+            failSamples.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ul></div>';
+        }
+
+        if (ok) {
+          toast('已导入 ' + ok + ' 条到私海', 'ok');
+          closeModal();
+          render();
+          refreshQuota();
+        }
+      });
     });
   }
 
