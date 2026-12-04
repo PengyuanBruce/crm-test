@@ -1401,6 +1401,11 @@
       var data = { headers: [], rows: [], map: {} };
       var busy = false;
 
+      // 列号 0 是有效值，必须显式判断 undefined
+      function hasCompany() {
+        return data.map.p_company !== undefined && data.map.p_company !== '';
+      }
+
       // label 本身会把点击转给 input，这里不再额外 click()，避免弹两次选择框
       fileInput.addEventListener('change', function () {
         var f = fileInput.files && fileInput.files[0];
@@ -1435,11 +1440,12 @@
           renderMap();
           renderPreview();
           msg.textContent = '';
-          runBtn.disabled = !data.map.p_company;
-          if (!data.map.p_company) {
+          // 注意：列号 0 是合法值，不能用真值判断
+          if (!hasCompany()) {
             msg.className = 'msg err';
             msg.textContent = '没识别出「公司名」列，请手动指定';
           }
+          runBtn.disabled = !hasCompany();
         } catch (err) {
           msg.className = 'msg err';
           msg.textContent = '读取失败：' + errMsg(err);
@@ -1494,9 +1500,9 @@
             }
             renderMap();
             renderPreview();
-            runBtn.disabled = !data.map.p_company || busy;
+            runBtn.disabled = !hasCompany() || busy;
             msg.className = 'msg';
-            msg.textContent = data.map.p_company ? '' : '公司名列必须指定';
+            msg.textContent = hasCompany() ? '' : '公司名列必须指定';
           });
         });
       }
