@@ -1546,7 +1546,14 @@
           IMP_FIELDS.forEach(function (f) {
             var ci = data.map[f.key];
             if (ci === undefined) return;
-            var v = String(r[ci] == null ? '' : r[ci]).trim();
+
+            var v = String(r[ci] == null ? '' : r[ci]);
+            if (f.key === 'p_note') {
+              v = v.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+            } else {
+              // Excel 里地址、公司名常带换行/制表/连续空格，压成单空格
+              v = v.replace(/\s+/g, ' ').trim();
+            }
             if (v) rec[f.key] = v.slice(0, f.key === 'p_note' ? 2000 : 300);
           });
 
