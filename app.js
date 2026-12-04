@@ -612,8 +612,7 @@
         '</td>' +
         '<td class="hide-sm">' + (c.country ? esc(c.country) : '<span class="dim">—</span>') +
           '<div class="sub">' + (c.product ? esc(c.product) : '—') + '</div></td>' +
-        '<td class="hide-sm nowrap">' + (c.last_owner_name ? esc(c.last_owner_name) : '<span class="dim">—</span>') +
-          '<div class="sub">' + (c.release_reason ? esc(c.release_reason) : '') + '</div></td>' +
+        '<td class="hide-sm nowrap">' + (c.release_reason ? esc(c.release_reason) : '<span class="dim">—</span>') + '</td>' +
         '<td class="nowrap">' + esc(ago(c.released_at)) + '</td>' +
         '<td class="nowrap"><button class="btn btn-xs btn-primary" data-claim="' + c.id + '"' +
           (full ? ' disabled title="私海已满"' : '') + '>捡入私海</button></td>' +
@@ -621,7 +620,7 @@
     }).join('');
 
     return '<div class="tbl-wrap"><table class="tbl"><thead><tr>' +
-      '<th>客户</th><th class="hide-sm">国家 / 产品</th><th class="hide-sm">原归属</th>' +
+      '<th>客户</th><th class="hide-sm">国家 / 产品</th><th class="hide-sm">开放原因</th>' +
       '<th>释放时间</th><th>操作</th>' +
       '</tr></thead><tbody>' + trs + '</tbody></table></div>';
   }
